@@ -1,4 +1,3 @@
-<script>
 /* NASAQ - عرض اشتري 2 والثالثة مجانًا (v6.1)
    للعرض فقط ولا يغيّر الأسعار ولا الطلب الفعلي.
    للحذف: امسح السكربت ده بس (وامسح أي نسخة قديمة v3 / v4 / v5 لو لسه موجودة).
@@ -919,4 +918,4 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
   else run();
 })();
-</script>
+
