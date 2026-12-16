@@ -1,10 +1,12 @@
-/* NASAQ - عرض اشتري 2 والثالثة مجانًا (v6)
+<script>
+/* NASAQ - عرض اشتري 2 والثالثة مجانًا (v6.1)
    للعرض فقط ولا يغيّر الأسعار ولا الطلب الفعلي.
    للحذف: امسح السكربت ده بس (وامسح أي نسخة قديمة v3 / v4 / v5 لو لسه موجودة).
    للفحص: زوّد ?nqdebug=1 في آخر الرابط، هيظهر شريط صغير تحت بيوضح السكربت قرأ إيه. */
 (function () {
   'use strict';
   if (window.__nasaqOfferV6) return;
+  window.__nasaqOfferV6 = true;
   window.__nasaqOfferV5 = true;
 
   var DEBUG = false;
@@ -135,9 +137,20 @@
 
   var SKIP_TAG = /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|OPTION|TITLE)$/;
 
+  // الأب ده فيه سطر سلة حقيقي (اسم منتج + عدد + إجمالي السطر)؟
+  function hasCartRows(root, out) {
+    var tmp = { leaves: out.leaves.filter(function (l) { return root.contains(l.el); }),
+      formMarks: out.formMarks, sumMarks: out.sumMarks, product: true };
+    for (var i = 0; i < tmp.leaves.length; i++) {
+      var r = rowFor(tmp.leaves[i], tmp);
+      if (r && lineTotalOf(r) !== null) return true;
+    }
+    return false;
+  }
+
   function scan() {
     var out = { leaves: [], sumMarks: [], formMarks: [], labels: [], prices: [], addToCart: false,
-      order: false, qty: null, qtyEl: null, root: null };
+      order: false, qty: null, qtyEl: null, qtys: [], root: null };
     var stamp = ++RUN, list = [];
     function add(e) {
       if (e && e !== document.body && e !== document.documentElement && e.__nq !== stamp) { e.__nq = stamp; list.push(e); }
@@ -174,11 +187,14 @@
         if (SUMMARY_MARKS.indexOf(a) > -1) out.sumMarks.push(el);
         if (FORM_MARKS.indexOf(a) > -1 || a.indexOf(FORM_PREFIX) === 0) out.formMarks.push(el);
         if (a === 'اضف للسلة') out.addToCart = true;
-        if (ORDER_MARKS.indexOf(a) > -1) out.order = true;
+        if (ORDER_MARKS.indexOf(a) > -1 && shown(el)) out.order = true;
       }
       if (out.qty === null && tc.length <= 30) {
         var m = digits(tc).trim().match(/^عدد القطع\s*:?\s*(\d+)$/);
-        if (m) { out.qty = parseInt(m[1], 10); out.qtyEl = el; }
+        if (m) { out.qty = parseInt(m[1], 10); out.qtyEl = el; out.qtys.push({ n: out.qty, el: el }); }
+      } else if (tc.length <= 30) {
+        var m2 = digits(tc).trim().match(/^عدد القطع\s*:?\s*(\d+)$/);
+        if (m2) out.qtys.push({ n: parseInt(m2[1], 10), el: el });
       }
       var g = groupOf(a);
       var isLabel = g !== null;
@@ -195,16 +211,29 @@
 
     // حدود السلة الحقيقية: أقرب أب بيضم "اجمالي المنتجات" وسطور المنتجات.
     // كده اسم المنتج اللي في صفحة المنتج نفسها (اللي ورا السلة) ما بيتحسبش سطر سلة.
-    var rootLabel = null;
-    for (var q = 0; q < out.labels.length; q++) {
-      if (out.labels[q].group === 'sub' && shown(out.labels[q].el)) { rootLabel = out.labels[q].el; break; }
-    }
-    if (rootLabel && out.leaves.length) {
-      var cur = rootLabel.parentElement;
-      for (var d = 0; cur && cur !== document.body && d < 12; d++, cur = cur.parentElement) {
-        if (countLeaves(cur, out.leaves) >= 1) { out.root = cur; break; }
+    var rootFirst = null, rootClean = null, rootRows = null;
+    if (out.leaves.length) {
+      for (var q = 0; q < out.labels.length && !rootRows; q++) {
+        if (out.labels[q].group !== 'sub' || !shown(out.labels[q].el)) continue;
+        var cur = out.labels[q].el.parentElement;
+        for (var d = 0; cur && cur !== document.body && d < 12; d++, cur = cur.parentElement) {
+          if (countLeaves(cur, out.leaves) >= 1) {
+            if (!rootFirst) rootFirst = cur;
+            if (!rootClean && !inAny(out.formMarks, cur)) rootClean = cur;
+            // لو في أكتر من "اجمالي المنتجات" في الصفحة (مثلًا ملخص فورم المنتج + السلة): ناخد اللي حواليه سطور سلة حقيقية
+            if (hasCartRows(cur, out)) rootRows = cur;
+            break;
+          }
+        }
       }
-      if (out.root) out.leaves = out.leaves.filter(function (l) { return out.root.contains(l.el); });
+    }
+    out.root = rootRows || rootClean || rootFirst;
+    if (out.root) {
+      out.leaves = out.leaves.filter(function (l) { return out.root.contains(l.el); });
+      // "عدد القطع" بتاع السلة نفسها (مش بتاع فورم صفحة المنتج)
+      for (var z = 0; z < out.qtys.length; z++) {
+        if (out.root.contains(out.qtys[z].el)) { out.qty = out.qtys[z].n; out.qtyEl = out.qtys[z].el; break; }
+      }
     }
     var cartUrl = /checkout|cart|basket|order|thank/i.test(location.pathname + location.hash);
     out.product = out.addToCart && !cartUrl && !out.root;
@@ -490,6 +519,16 @@
     for (var i = 0; i < rows.length; i++) if (rows[i].contains(el)) return true;
     return false;
   }
+  // عنصر في منطقة فورم صفحة المنتج (قريب من زراير الفورم ومش في السلة)؟
+  function inFormZone(el, ctx) {
+    if (!ctx.root || !ctx.formMarks.length) return false;
+    var cur = el.parentElement;
+    for (; cur && cur !== document.body; cur = cur.parentElement) {
+      if (cur.contains(ctx.root)) return false;
+      if (inAny(ctx.formMarks, cur)) return true;
+    }
+    return false;
+  }
   function findTargets(ctx, rows) {
     function ok(el) {
       if (inRows(el, rows)) return false;
@@ -506,7 +545,7 @@
         var inside = prices.filter(function (p) { return cur.contains(p); });
         if (inside.length === 1) {
           var dup = targets.some(function (t) { return t.p === inside[0]; });
-          if (!dup) targets.push({ p: inside[0], label: lb.label, group: lb.group });
+          if (!dup) targets.push({ p: inside[0], label: lb.label, group: lb.group, form: inFormZone(lb.el, ctx) });
           break;
         }
         if (inside.length > 1) break;
@@ -517,13 +556,17 @@
   }
   function readTotals(tg) {
     var r = { sub: null, tot: null, ship: null, cmp: null };
-    tg.forEach(function (t) {
-      var v = parsePrice(t.p.textContent);
-      if (v === null) return;
-      if (t.group === 'sub' && r.sub === null) r.sub = v;
-      else if (t.group === 'total' && r.tot === null) r.tot = v;
-      else if (t.group === 'ship' && r.ship === null) r.ship = v;
-      else if (t.group === 'compact' && r.cmp === null) r.cmp = v;
+    // الأول أرقام السلة، وبعدين (لو ناقص حاجة) أرقام فورم صفحة المنتج
+    [false, true].forEach(function (formPass) {
+      tg.forEach(function (t) {
+        if (!!t.form !== formPass) return;
+        var v = parsePrice(t.p.textContent);
+        if (v === null) return;
+        if (t.group === 'sub' && r.sub === null) r.sub = v;
+        else if (t.group === 'total' && r.tot === null) r.tot = v;
+        else if (t.group === 'ship' && r.ship === null) r.ship = v;
+        else if (t.group === 'compact' && r.cmp === null) r.cmp = v;
+      });
     });
     return r;
   }
@@ -731,6 +774,11 @@
     var last = null;
     tg.forEach(function (t) {
       if (t.group === 'ship') return;
+      if (t.form) {
+        var fv = parsePrice(t.p.textContent);
+        if (fv === null || (t.group === 'sub' ? Math.abs(fv - info.subtotal) >= 1 :
+          (fv < info.subtotal - 0.5 || fv - info.subtotal > 250))) return;
+      }
       var r = applyTarget(t, info);
       if (!r) return;
       if (r.has) kept.push(r.p);
@@ -871,3 +919,4 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
   else run();
 })();
+</script>
