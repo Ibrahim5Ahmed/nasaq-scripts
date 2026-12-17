@@ -1,9 +1,10 @@
-/* NASAQ - الدفع بالمحفظة (فودافون كاش / إنستا باي) + سياسة الشحن والاستبدال في السلة (v1)
+/* NASAQ - الدفع بالمحفظة (فودافون كاش / إنستا باي) + سياسة الشحن والاستبدال في السلة (v2)
    مستقل عن باقي السكربتات. للحذف: امسح السكربت ده بس.
-   1) السلة: سياسة الشحن والاستبدال والاسترجاع تحت زر إتمام الطلب.
+   1) السلة: سطر صغير بسياسة الشحن والاستبدال تحت زر إتمام الطلب (والتفاصيل بضغطة).
    2) صفحة إتمام الطلب وفورم صفحة المنتج: اختيار الدفع عند الاستلام أو المحفظة.
       لو اختار المحفظة والطلب بعد الخصم 750 ج.م أو أكتر: الشحن يظهر 0 والإجمالي من غير الشحن.
-   3) صفحة "تم الطلب": لو الطلب بالمحفظة بتظهر رسالة التجهيز والأسعار بعد التعديل.
+   3) صفحة "تم الطلب": لو الطلب بالمحفظة بتظهر رسالة التجهيز والأسعار بعد التعديل،
+      وبيانات التحويل في قسم مطوي (للي لسه ماحولش) وزر الواتساب ظاهر للكل.
    ملحوظة: التعديل في العرض بس، الطلب نفسه بيتسجل في Easy Orders بالشحن. وبيتسجل في العنوان علامة [دفع محفظة] عشان تعرفه. */
 (function () {
   'use strict';
@@ -15,6 +16,9 @@
   var WALLET_NAME = 'Ibrahim Ahmed';
   var WA_NUMBER = '201043483713';      // رقم الواتساب بالصيغة الدولية
   var FREE_SHIP_MIN = 750;             // الحد الأدنى للشحن المجاني (بعد الخصم وقبل الشحن)
+  var SHIP_GUESS = [70];               // سعر الشحن المعتاد: بيُستخدم بس لو مفيش سعر شحن اتشاف قبل كده، وبشرط يطابق الإجمالي
+  var PRICE_STEP = 25;                 // كل أسعار منتجاتك مضاعفات الرقم ده (بيساعد في التأكد من سعر الشحن)
+  var SHIP_FREE_LABEL = 'مجاني';       // الكلمة اللي بتظهر جنب سعر الشحن المشطوب
   var TAG = '[دفع محفظة]';             // بتتكتب في أول العنوان عشان تعرف الطلب
   var CURRENCY = 'ج.م';
   var THANKS_TEXT = 'سيتم تجهيز طلبك وشحنه.';
@@ -22,6 +26,9 @@
     ['🚚 الشحن:', 'خلال 3–5 أيام عمل كحد أقصى بعد تأكيد الطلب.'],
     ['↩️ الاستبدال والاسترجاع:', 'خلال 14 يومًا من الاستلام، بشرط عدم استخدام المنتج وبقائه بحالته الأصلية. الشحن علينا في حالات الاستبدال والاسترجاع المستحقة.']
   ];
+  var POLICY_SHORT = ['🚚 شحن 3–5 أيام عمل', '↩️ استرجاع واستبدال 14 يوم'];
+  var SHIP_KEY = 'nqp_ship';
+  var SHIP_TTL = 14 * 24 * 60 * 60 * 1000;
   var FLAG_KEY = 'nqp_last';
   var SEL_KEY = 'nqp_sel';
   var FLAG_TTL = 60 * 60 * 1000;
@@ -42,7 +49,9 @@
   }
   var CUR_SRC = '(?:ج\\.?\\s?م\\.?|جنيه(?:\\s*مصري)?|egp|l\\.?e\\.?|e£|£)';
   var NUM_SRC = '\\d+(?:\\.\\d+)?';
-  var PRICE_RE = new RegExp('^(?:' + NUM_SRC + '\\s*' + CUR_SRC + '|' + CUR_SRC + '\\s*' + NUM_SRC + ')$', 'i');
+  var SIGN_SRC = '[-\u2212\u2013]?';
+  var PRICE_RE = new RegExp('^(?:' + SIGN_SRC + '\\s*' + NUM_SRC + '\\s*' + SIGN_SRC + '\\s*' + CUR_SRC +
+    '|' + CUR_SRC + '\\s*' + SIGN_SRC + '\\s*' + NUM_SRC + ')$', 'i');
   function isPriceText(t) { return !!t && t.length <= 30 && PRICE_RE.test(digits(t).replace(/\s+/g, ' ').trim()); }
   function parsePrice(t) { var m = digits(t).match(/\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; }
   function fmt(n) { return Math.round(n).toLocaleString('en-US'); }
@@ -77,6 +86,8 @@
   var N_PLEASE = normAr('يرجى الانتظار لمكالمتنا');
   var N_PAYSTATE = normAr('في انتظار الدفع');
   var N_PAYLABEL = normAr('بيانات الدفع');
+  var N_GOV = normAr('المحافظة');
+  var N_DISC = normAr('كود الخصم');
   var FIELD_LABELS = [N_NAME, N_PHONE, normAr('رقم هاتف بديل'), normAr('المحافظة'), N_ADDR];
 
   var GROUPS = {};
@@ -85,6 +96,12 @@
    ['total', ['الاجمالي', 'الاجمالي الكلي', 'الاجمالي النهائي', 'المجموع', 'المجموع الكلي', 'اجمالي الطلب', 'اجمالي السعر']],
    ['compact', ['ملخص طلبك']]
   ].forEach(function (g) { g[1].forEach(function (x) { GROUPS[normAr(x)] = g[0]; }); });
+
+  function groupOf(t) {
+    if (GROUPS[t]) return GROUPS[t];
+    if (t === N_DISC || t.indexOf(N_DISC) === 0 || t === normAr('الخصم') || t === normAr('خصم')) return 'disc';
+    return null;
+  }
 
   /* ---------- حالة الاختيار ---------- */
   var sel = 'cod';
@@ -102,6 +119,8 @@
       '[data-nqp-swap] *{display:none!important}' +
       '[data-nqp-swap]::after{content:"\\200C" attr(data-nqp-swap);font-size:var(--nqp-fs,16px);line-height:var(--nqp-lh,normal)}' +
       '[data-nqp-free]::after{color:#15803d;font-weight:700}' +
+      '[data-nqp-was]::before{content:attr(data-nqp-was);font-size:var(--nqp-fs,16px);line-height:var(--nqp-lh,normal);' +
+        'text-decoration:line-through;color:#8d8279;font-weight:400;margin-inline-end:8px}' +
       '[data-nqp-hide]{display:none!important}' +
       '[data-nqp]{direction:rtl;text-align:right;box-sizing:border-box;font-family:inherit}' +
       '[data-nqp] *{box-sizing:border-box}' +
@@ -115,22 +134,34 @@
       '.nqp-dot{flex:0 0 18px;width:18px;height:18px;border:2px solid #b9a595;border-radius:50%;position:relative}' +
       '.nqp-opt[aria-checked="true"] .nqp-dot{border-color:#8a5a3c}' +
       '.nqp-opt[aria-checked="true"] .nqp-dot::after{content:"";position:absolute;top:3px;left:3px;right:3px;bottom:3px;background:#8a5a3c;border-radius:50%}' +
-      '.nqp-t{flex:1 1 auto}' +
-      '.nqp-badge{flex:0 0 auto;padding:3px 9px;border-radius:999px;background:#e8f7ee;color:#14532d;font-size:12px;font-weight:700;white-space:nowrap}' +
-      '.nqp-badge.nqp-off{background:#f1ebe4;color:#7a6a5d;font-weight:600}' +
+      '.nqp-t{flex:1 1 auto;display:flex;flex-direction:column;gap:3px}' +
+      '.nqp-sm{font-size:12px;line-height:1.5;font-weight:600;color:#7a6a5d}' +
+      '.nqp-sm.nqp-ok{color:#15803d}' +
       '.nqp-panel{display:block;margin:0 0 4px;padding:14px;background:#fbf7f2;border:1.5px solid #e3d6c9;border-radius:10px}' +
       '.nqp-line{font-size:14px;color:#2f2a26;margin:0 0 8px;line-height:1.7}' +
       '.nqp-line b{font-size:18px;color:#8a5a3c}' +
+      '.nqp-sub{font-size:12.5px;line-height:1.6;margin:0 0 10px;color:#6f5f53}' +
+      '.nqp-sub.nqp-ok{color:#15803d;font-weight:600}' +
+      '.nqp-lab{font-size:13px;color:#6f5f53;margin:0 0 6px}' +
       '.nqp-num{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1px dashed #c9b6a5;border-radius:8px;padding:10px 12px;margin:0 0 8px}' +
       '.nqp-numtxt{font-size:19px;font-weight:700;letter-spacing:.5px;direction:ltr;color:#2f2a26}' +
       '.nqp-copy{flex:0 0 auto;padding:6px 14px;border:1px solid #8a5a3c;border-radius:8px;background:#fff;color:#8a5a3c;font:inherit;font-size:13px;cursor:pointer;min-height:0}' +
       '.nqp-meta{font-size:13px;color:#6f5f53;margin:0 0 12px}' +
       '.nqp-wa{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;border:0;border-radius:10px;background:#1f9d55;color:#fff;font:inherit;font-size:15px;font-weight:700;cursor:pointer;min-height:0}' +
       '.nqp-note{font-size:12.5px;color:#7a6a5d;margin-top:8px;text-align:center}' +
-      '[data-nqp="policy"]{display:block;margin:10px 0 0;padding:0 2px;font-size:12px;line-height:1.75;color:#5f5046}' +
+      '[data-nqp="policy"]{display:block;margin:8px 0 0;padding:0 2px;font-size:11.5px;line-height:1.6;color:#5f5046}' +
+      '.nqp-ps{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}' +
+      '.nqp-pt{background:none;border:0;padding:0;margin:0;font:inherit;color:#8a5a3c;text-decoration:underline;cursor:pointer;min-height:0}' +
+      '.nqp-pfull{margin-top:6px}' +
       '.nqp-pl{margin:0 0 6px}' +
       '.nqp-pl b{font-weight:700;color:#3b2a20}' +
-      '[data-nqp="thanks"]{display:block;max-width:420px;margin:16px auto 0;padding:0 16px}';
+      '.nqp-panel.nqp-soft{background:#fff;border-color:#eadfd3}' +
+      '.nqp-txt{font-size:14px;line-height:1.7;color:#2f2a26;margin:0 0 10px}' +
+      '.nqp-tg{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin:10px 0 0;padding:10px 4px 2px;' +
+        'background:none;border:0;border-top:1px solid #efe5da;font:inherit;font-size:13px;color:#6f5f53;cursor:pointer;min-height:0;text-align:right}' +
+      '.nqp-tg i{font-style:normal;font-size:15px;line-height:1}' +
+      '.nqp-det{display:block;margin-top:10px}' +
+      '[data-nqp="thanks"]{display:block;max-width:420px;margin:16px auto 14px;padding:0 16px}';
     (document.head || document.documentElement).appendChild(st);
   }
 
@@ -195,17 +226,36 @@
         strike = (cs.textDecorationLine || '').indexOf('line-through') > -1 ||
           !!(el.closest && el.closest('del,s,strike'));
       } catch (e) { /* ignore */ }
-      out.push({ el: el, val: parsePrice(t), strike: strike });
+      out.push({ el: el, val: parsePrice(t), strike: strike, neg: /[-\u2212\u2013]/.test(t) });
     }
     return out;
   }
 
-  // صفوف الأسعار: الشحن / الإجمالي / ملخص طلبك (فوق)
+  // لو الصف ما اتلقاش بالطلوع في الـ DOM (الصفوف جوه غلاف واحد، أو في صورة جنبهم): بنربط السعر بأقرب عنوان في نفس الصف بالمقاس على الشاشة
+  function geoFill(rows, labels) {
+    var claimed = [];
+    ['sub', 'ship', 'total', 'compact', 'disc'].forEach(function (g) { rows[g].forEach(function (p) { claimed.push(p.el); }); });
+    var all = shownPrices(document.body).filter(function (p) { return claimed.indexOf(p.el) === -1; });
+    if (!all.length) return;
+    var geo = labels.map(function (l) {
+      var r = l.el.getBoundingClientRect();
+      return { lb: l, cy: (r.top + r.bottom) / 2 };
+    });
+    all.forEach(function (p) {
+      var r = p.el.getBoundingClientRect(), cy = (r.top + r.bottom) / 2, best = null, bd = 1e9;
+      geo.forEach(function (g) { var d = Math.abs(cy - g.cy); if (d < bd) { bd = d; best = g; } });
+      if (!best || best.lb.hit || bd > 60) return;
+      if (best.lb.g !== 'disc' && p.neg) return;
+      rows[best.lb.g].push(p);
+    });
+  }
+
+  // صفوف الأسعار: الشحن / الإجمالي / ملخص طلبك (فوق) / الخصم
   function findRows(snap) {
-    var rows = { sub: [], ship: [], total: [], compact: [] }, labels = [];
+    var rows = { sub: [], ship: [], total: [], compact: [], disc: [] }, labels = [];
     snap.forEach(function (s) {
-      var g = GROUPS[s.t];
-      if (g && vis(s.el)) labels.push({ el: s.el, g: g });
+      var g = groupOf(s.t);
+      if (g && vis(s.el)) labels.push({ el: s.el, g: g, hit: false });
     });
     labels.forEach(function (lb) {
       var cur = lb.el.parentElement;
@@ -213,31 +263,89 @@
         var n = 0;
         for (var k = 0; k < labels.length; k++) if (cur.contains(labels[k].el)) n++;
         if (n > 1 || cur.querySelector('img')) break;
-        var ps = shownPrices(cur);
-        if (ps.length) { ps.forEach(function (p) { rows[lb.g].push(p); }); break; }
+        var ps = shownPrices(cur).filter(function (p) { return lb.g === 'disc' || !p.neg; });
+        if (ps.length) { ps.forEach(function (p) { rows[lb.g].push(p); }); lb.hit = true; break; }
       }
     });
+    for (var i = 0; i < labels.length; i++) if (!labels[i].hit) { geoFill(rows, labels); break; }
     return rows;
   }
   function finalOf(list) {
     for (var i = list.length - 1; i >= 0; i--) if (!list[i].strike && list[i].val !== null) return list[i];
     return null;
   }
-  function readNumbers(rows) {
+  /* ---------- سعر الشحن: بنفتكره عشان يشتغل حتى والملخص مقفول ---------- */
+  function loadShipMem() {
+    try {
+      var s = JSON.parse(localStorage.getItem(SHIP_KEY) || 'null');
+      if (s && s.m && Date.now() - s.ts < SHIP_TTL) return s;
+    } catch (e) { /* ignore */ }
+    return { m: {}, last: null, ts: 0 };
+  }
+  function saveShipMem(gov, v) {
+    if (!(v > 0 && v <= 500)) return;
+    try {
+      var s = loadShipMem(), key = gov || '_';
+      if (s.m[key] === v && s.last === v) return;
+      s.m[key] = v; s.last = v; s.ts = Date.now();
+      localStorage.setItem(SHIP_KEY, JSON.stringify(s));
+    } catch (e) { /* ignore */ }
+  }
+  function stepOk(total, ship) { return ship > 0 && ship <= 500 && ((total - ship) % PRICE_STEP === 0); }
+  // ملخص الطلب مقفول ومفيش صف شحن ظاهر: نرجّع لآخر سعر شحن اتشاف (لنفس المحافظة أولًا)
+  function guessShip(gov, total) {
+    var s = loadShipMem();
+    if (gov && s.m[gov] > 0) return s.m[gov];
+    var c = [];
+    if (s.last > 0) c.push(s.last);
+    try {
+      var o = JSON.parse(localStorage.getItem('nasaq_ship_v6') || 'null');   // نفس اللي سكربت العرض بيتعلمه
+      if (o && typeof o.v === 'number' && Date.now() - o.ts < SHIP_TTL) c.push(o.v);
+    } catch (e) { /* ignore */ }
+    for (var i = 0; i < SHIP_GUESS.length; i++) c.push(SHIP_GUESS[i]);
+    for (var j = 0; j < c.length; j++) if (stepOk(total, c[j])) return c[j];
+    return null;
+  }
+  function lastVal(list) {
+    for (var i = list.length - 1; i >= 0; i--) if (!list[i].strike && list[i].val !== null) return list[i].val;
+    return null;
+  }
+  function govOf(snap) {
+    var f = fieldOf(snap, N_GOV);
+    if (!f) return '';
+    var fl = f.field, o = fl.options && fl.options[fl.selectedIndex];
+    return normAr(o ? o.text : fl.value);
+  }
+  // hint: سعر شحن معروف من قبل (محفوظ مع الطلب) لو الصف مش ظاهر
+  function readNumbers(rows, gov, hint) {
     var tot = finalOf(rows.total) || finalOf(rows.compact);
-    var ship = finalOf(rows.ship);
-    var o = { total: tot ? tot.val : null, ship: ship ? ship.val : null, eligible: false, amount: null };
-    if (o.total !== null) {
-      var s = o.ship || 0;
-      o.eligible = s > 0 && (o.total - s) >= FREE_SHIP_MIN;
-      o.amount = o.eligible ? o.total - s : o.total;
+    var o = { total: tot ? tot.val : null, ship: null, eligible: false, amount: null };
+    if (o.total === null) return o;
+    var sr = finalOf(rows.ship);
+    if (sr) {
+      o.ship = sr.val;
+      saveShipMem(gov, sr.val);
+    } else {
+      // الشحن = الإجمالي - (اجمالي المنتجات - الخصم)
+      var sb = finalOf(rows.sub), dc = lastVal(rows.disc);
+      if (sb) {
+        var d = o.total - sb.val + (dc ? Math.abs(dc) : 0);
+        if (stepOk(o.total, d)) { o.ship = d; saveShipMem(gov, d); }
+      }
+      if (o.ship === null && hint > 0 && stepOk(o.total, hint)) o.ship = hint;
+      if (o.ship === null) o.ship = guessShip(gov, o.total);
     }
+    var s = o.ship || 0;
+    o.eligible = s > 0 && (o.total - s) >= FREE_SHIP_MIN;
+    o.amount = o.eligible ? o.total - s : o.total;
     return o;
   }
 
   /* ---------- تبديل النص المعروض (من غير ما نلمس نص الصفحة) ---------- */
-  function swap(el, text, kind, free) {
-    if (el.getAttribute('data-nqp-swap') === text && el.getAttribute('data-nqp-kind') === kind) return;
+  function swap(el, text, kind, free, was) {
+    var wasT = was || '';
+    if (el.getAttribute('data-nqp-swap') === text && el.getAttribute('data-nqp-kind') === kind &&
+        (el.getAttribute('data-nqp-was') || '') === wasT) return;
     if (!el.hasAttribute('data-nqp-swap')) {
       var cs = window.getComputedStyle(el);
       el.style.setProperty('--nqp-fs', cs.fontSize);
@@ -246,11 +354,13 @@
     el.setAttribute('data-nqp-kind', kind);
     el.setAttribute('data-nqp-swap', text);
     if (free) el.setAttribute('data-nqp-free', '1'); else el.removeAttribute('data-nqp-free');
+    if (wasT) el.setAttribute('data-nqp-was', wasT); else el.removeAttribute('data-nqp-was');
   }
   function unswap(el) {
     el.removeAttribute('data-nqp-swap');
     el.removeAttribute('data-nqp-kind');
     el.removeAttribute('data-nqp-free');
+    el.removeAttribute('data-nqp-was');
     el.style.removeProperty('--nqp-fs');
     el.style.removeProperty('--nqp-lh');
   }
@@ -261,13 +371,14 @@
       for (var j = 0; j < want.length; j++) if (want[j].el === cur[i]) { keep = true; break; }
       if (!keep) unswap(cur[i]);
     }
-    want.forEach(function (w) { if (w.text !== null) swap(w.el, w.text, kind, w.free); });
+    want.forEach(function (w) { if (w.text !== null) swap(w.el, w.text, kind, w.free, w.was); });
   }
   function priceSwaps(rows, nums, active) {
     var want = [];
     if (active && nums.eligible) {
+      // الشحن: السعر القديم مشطوب وجنبه كلمة "مجاني" بالأخضر
       rows.ship.forEach(function (p) {
-        want.push({ el: p.el, text: withNumber(p.el.textContent, 0), free: true });
+        want.push({ el: p.el, text: SHIP_FREE_LABEL, free: true, was: String(p.el.textContent).replace(/\s+/g, ' ').trim().replace(/(\d)\s*(?=ج)/, '$1 ') });
       });
       ['total', 'compact'].forEach(function (g) {
         rows[g].forEach(function (p) {
@@ -358,9 +469,12 @@
     if (!block) {
       block = document.createElement('div');
       block.setAttribute('data-nqp', 'policy');
-      block.innerHTML = POLICY.map(function (p) {
-        return '<div class="nqp-pl"><b>' + p[0] + '</b> ' + p[1] + '</div>';
-      }).join('');
+      block.innerHTML =
+        '<div class="nqp-ps">' + POLICY_SHORT.map(function (s) { return '<span>' + s + '</span>'; }).join('') +
+        '<button type="button" class="nqp-pt" data-nqp-ptoggle aria-expanded="false">التفاصيل</button></div>' +
+        '<div class="nqp-pfull" hidden>' + POLICY.map(function (p) {
+          return '<div class="nqp-pl"><b>' + p[0] + '</b> ' + p[1] + '</div>';
+        }).join('') + '</div>';
     }
     fullRowAfter(host, block);
   }
@@ -368,15 +482,28 @@
   /* ---------- لوحة التحويل (بتتكرر في إتمام الطلب وتم الطلب) ---------- */
   var ICON_UP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" ' +
     'stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>';
-  function panelHTML(withNote) {
-    return '<div class="nqp-panel" data-nqp-panel>' +
-      '<div class="nqp-line">حوّل <b data-nqp-amt></b> ' + CURRENCY + ' <span data-nqp-incl hidden>(شامل الشحن)</span> على الرقم</div>' +
+  function detailsHTML() {
+    return '<div class="nqp-line">المبلغ المطلوب تحويله: <b data-nqp-amt></b> ' + CURRENCY + '</div>' +
+      '<div class="nqp-sub" data-nqp-subline></div>' +
+      '<div class="nqp-lab">حوّله على الرقم:</div>' +
       '<div class="nqp-num"><span class="nqp-numtxt">' + WALLET_NUMBER + '</span>' +
       '<button type="button" class="nqp-copy" data-nqp-copy>نسخ</button></div>' +
-      '<div class="nqp-meta">الاسم: <b>' + WALLET_NAME + '</b></div>' +
-      '<button type="button" class="nqp-wa" data-nqp-wa>' + ICON_UP + '<span>ارفع سكرين الدفع على واتساب</span></button>' +
-      (withNote ? '<div class="nqp-note">بعد التحويل ارفع السكرين، وبعدها أكمل الطلب.</div>' : '') +
-      '</div>';
+      '<div class="nqp-meta">اسم صاحب المحفظة: <b>' + WALLET_NAME + '</b></div>';
+  }
+  function waBtnHTML() {
+    return '<button type="button" class="nqp-wa" data-nqp-wa>' + ICON_UP + '<span>ارفع سكرين الدفع على واتساب</span></button>';
+  }
+  // صفحة إتمام الطلب: كل البيانات ظاهرة
+  function panelHTML() {
+    return '<div class="nqp-panel" data-nqp-panel>' + detailsHTML() + waBtnHTML() +
+      '<div class="nqp-note">بعد التحويل ارفع السكرين، وبعدها أكمل الطلب.</div></div>';
+  }
+  // صفحة تم الطلب: زر الواتساب ظاهر للكل، وبيانات التحويل مطوية (للي لسه ماحولش)
+  function thanksHTML() {
+    return '<div class="nqp-panel nqp-soft" data-nqp-panel>' +
+      '<div class="nqp-txt">لتأكيد طلبك بسرعة، ابعت سكرين التحويل على واتساب.</div>' + waBtnHTML() +
+      '<button type="button" class="nqp-tg" data-nqp-toggle aria-expanded="false"><span>بيانات التحويل (لو لسه ماحولتش)</span><i>⌄</i></button>' +
+      '<div class="nqp-det" hidden>' + detailsHTML() + '</div></div>';
   }
   function setText(el, t) { if (el && el.textContent !== t) el.textContent = t; }
   function setHidden(el, h) {
@@ -385,12 +512,19 @@
     else if (!h && el.hasAttribute('hidden')) el.removeAttribute('hidden');
   }
   function fillPanel(root, nums) {
-    var amt = root.querySelector('[data-nqp-amt]'), incl = root.querySelector('[data-nqp-incl]');
+    var amt = root.querySelector('[data-nqp-amt]'), subl = root.querySelector('[data-nqp-subline]');
     var line = root.querySelector('.nqp-line');
-    if (nums.amount === null) { setHidden(line, true); return; }
-    setHidden(line, false);
+    if (nums.amount === null) { setHidden(line, true); setHidden(subl, true); return; }
+    setHidden(line, false); setHidden(subl, false);
     setText(amt, fmt(nums.amount));
-    setHidden(incl, nums.eligible);
+    // توضيح: المبلغ ده قبل ولا بعد الشحن
+    var txt, ok = nums.eligible;
+    if (ok) txt = '✓ الشحن مجاني، فالمبلغ ده من غير مصاريف الشحن';
+    else if (nums.ship > 0) txt = 'المبلغ شامل مصاريف الشحن (' + fmt(nums.ship) + ' ' + CURRENCY + ')';
+    else txt = 'المبلغ شامل مصاريف الشحن';
+    setText(subl, txt);
+    var cls = ok ? 'nqp-sub nqp-ok' : 'nqp-sub';
+    if (subl && subl.className !== cls) subl.className = cls;
   }
 
   /* ---------- 2) صفحة إتمام الطلب / فورم المنتج ---------- */
@@ -404,8 +538,8 @@
       block.innerHTML =
         '<div class="nqp-h">طريقة الدفع</div>' +
         '<button type="button" class="nqp-opt" role="radio" data-nqp-opt="cod"><span class="nqp-dot"></span><span class="nqp-t">الدفع عند الاستلام</span></button>' +
-        '<button type="button" class="nqp-opt" role="radio" data-nqp-opt="wallet"><span class="nqp-dot"></span><span class="nqp-t">فودافون كاش / إنستا باي</span><span class="nqp-badge" data-nqp-badge></span></button>' +
-        panelHTML(true);
+        '<button type="button" class="nqp-opt" role="radio" data-nqp-opt="wallet"><span class="nqp-dot"></span><span class="nqp-t">فودافون كاش / إنستا باي<span class="nqp-sm" data-nqp-badge></span></span></button>' +
+        panelHTML();
     }
     if (f.wrap.nextElementSibling !== block) f.wrap.insertAdjacentElement('afterend', block);
     return block;
@@ -417,7 +551,7 @@
   function handleForm(snap, want) {
     var f = fieldOf(snap, N_ADDR);
     if (!f) { removePayBlock(); return false; }
-    var rows = findRows(snap), nums = readNumbers(rows);
+    var rows = findRows(snap), nums = readNumbers(rows, govOf(snap));
     var block = ensurePayBlock(f);
     var opts = block.querySelectorAll('[data-nqp-opt]');
     for (var i = 0; i < opts.length; i++) {
@@ -425,8 +559,8 @@
       if (opts[i].getAttribute('aria-checked') !== on) opts[i].setAttribute('aria-checked', on);
     }
     var badge = block.querySelector('[data-nqp-badge]');
-    setText(badge, nums.eligible ? 'شحن مجاني' : 'شحن مجاني من ' + FREE_SHIP_MIN + ' ' + CURRENCY);
-    var cls = nums.eligible ? 'nqp-badge' : 'nqp-badge nqp-off';
+    setText(badge, nums.eligible ? '✓ الشحن مجاني' : 'الشحن مجاني لو طلبك بعد الخصم ' + FREE_SHIP_MIN + ' ' + CURRENCY + ' أو أكتر');
+    var cls = nums.eligible ? 'nqp-sm nqp-ok' : 'nqp-sm';
     if (badge && badge.className !== cls) badge.className = cls;
     var panel = block.querySelector('[data-nqp-panel]');
     setHidden(panel, sel !== 'wallet');
@@ -440,10 +574,10 @@
     try {
       var snap = snapshot(), f = fieldOf(snap, N_ADDR);
       if (!f) return;
-      var nums = readNumbers(findRows(snap));
+      var nums = readNumbers(findRows(snap), govOf(snap));
       if (sel === 'wallet') {
         syncTag(f.field, true);
-        saveFlag({ w: 1, ts: Date.now(), name: formVal(snap, N_NAME), phone: formVal(snap, N_PHONE), amount: nums.amount });
+        saveFlag({ w: 1, ts: Date.now(), name: formVal(snap, N_NAME), phone: formVal(snap, N_PHONE), amount: nums.amount, ship: nums.ship });
       } else {
         syncTag(f.field, false);
         clearFlag();
@@ -496,7 +630,7 @@
 
     tags.forEach(function (n) { n.nodeValue = stripTag(n.nodeValue); });
 
-    var rows = findRows(snap), nums = readNumbers(rows);
+    var rows = findRows(snap), nums = readNumbers(rows, '', mineFlag ? flag.ship : null);
     var textWant = [];
     var confirm = find(snap, function (t) { return t.indexOf(N_CONFIRM) === 0; }, true);
     var please = find(snap, function (t) { return t.indexOf(N_PLEASE) === 0; }, true);
@@ -510,14 +644,14 @@
     syncSwaps('thanks', textWant);
     priceSwaps(rows, nums, true).forEach(function (w) { want.push(w); });
 
-    // لوحة التحويل (احتياطي لو العميل لسه ما بعتش السكرين)
+    // زر الواتساب + بيانات التحويل (مطوية)
     if (confirm) {
       var anchor = (please && please.el.parentElement === confirm.el.parentElement) ? please.el : confirm.el;
       var box = document.querySelector('[data-nqp="thanks"]');
       if (!box) {
         box = document.createElement('div');
         box.setAttribute('data-nqp', 'thanks');
-        box.innerHTML = panelHTML(false);
+        box.innerHTML = thanksHTML();
       }
       if (anchor.nextElementSibling !== box) anchor.insertAdjacentElement('afterend', box);
       fillPanel(box, nums);
@@ -557,6 +691,25 @@
       tick();
       return;
     }
+    var pt = t.closest('[data-nqp-ptoggle]');
+    if (pt) {
+      e.preventDefault(); e.stopPropagation();
+      var pf = pt.closest('[data-nqp="policy"]').querySelector('.nqp-pfull'), po = pf.hasAttribute('hidden');
+      setHidden(pf, !po);
+      pt.textContent = po ? 'إخفاء' : 'التفاصيل';
+      pt.setAttribute('aria-expanded', po ? 'true' : 'false');
+      return;
+    }
+    var tg = t.closest('[data-nqp-toggle]');
+    if (tg) {
+      e.preventDefault(); e.stopPropagation();
+      var det = tg.parentElement.querySelector('.nqp-det'), op = det.hasAttribute('hidden');
+      setHidden(det, !op);
+      tg.setAttribute('aria-expanded', op ? 'true' : 'false');
+      tg.querySelector('span').textContent = op ? 'إخفاء بيانات التحويل' : 'بيانات التحويل (لو لسه ماحولتش)';
+      tg.querySelector('i').textContent = op ? '⌃' : '⌄';
+      return;
+    }
     var cp = t.closest('[data-nqp-copy]');
     if (cp) { e.preventDefault(); e.stopPropagation(); copyText(WALLET_NUMBER, cp); return; }
     var wa = t.closest('[data-nqp-wa]');
@@ -566,7 +719,7 @@
       var thanks = wa.closest('[data-nqp="thanks"]');
       if (thanks && thanks._info) info = thanks._info;
       else {
-        var snap = snapshot(), nums = readNumbers(findRows(snap));
+        var snap = snapshot(), nums = readNumbers(findRows(snap), govOf(snap));
         info = { name: formVal(snap, N_NAME), phone: formVal(snap, N_PHONE), amount: nums.amount };
       }
       var url = waUrl(info);
