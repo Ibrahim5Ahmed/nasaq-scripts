@@ -13,7 +13,7 @@
 
   /* ===== إعدادات (غيّر من هنا) ===== */
   var WALLET_NUMBER = '01043483713';
-  var WALLET_NAME = 'Ibrahim Ahmed';
+  var WALLET_NAME = 'Ibrahim A**** A***';
   var WA_NUMBER = '201043483713';      // رقم الواتساب بالصيغة الدولية
   var FREE_SHIP_MIN = 750;             // الحد الأدنى للشحن المجاني (بعد الخصم وقبل الشحن)
   var TAG = '[دفع محفظة]';             // بتتكتب في أول العنوان عشان تعرف الطلب
@@ -111,9 +111,9 @@
 
   var GROUPS = Object.create(null);
   [['sub', ['اجمالي المنتجات', 'مجموع المنتجات', 'المجموع الفرعي', 'اجمالي السلة']],
-   ['ship', ['الشحن', 'مصاريف الشحن', 'سعر الشحن', 'تكلفة الشحن', 'التوصيل', 'مصاريف التوصيل']],
-   ['total', ['الاجمالي', 'الاجمالي الكلي', 'الاجمالي النهائي', 'المجموع', 'المجموع الكلي', 'اجمالي الطلب', 'اجمالي السعر']],
-   ['compact', ['ملخص طلبك']]
+  ['ship', ['الشحن', 'مصاريف الشحن', 'سعر الشحن', 'تكلفة الشحن', 'التوصيل', 'مصاريف التوصيل']],
+  ['total', ['الاجمالي', 'الاجمالي الكلي', 'الاجمالي النهائي', 'المجموع', 'المجموع الكلي', 'اجمالي الطلب', 'اجمالي السعر']],
+  ['compact', ['ملخص طلبك']]
   ].forEach(function (g) { g[1].forEach(function (x) { GROUPS[normAr(x)] = g[0]; }); });
 
   /* ---------- حالة الاختيار ---------- */
@@ -132,7 +132,7 @@
       'html [data-nqp-swap] *{display:none!important}' +
       'html [data-nqp-swap]::after{content:"\\200C" attr(data-nqp-swap);font-size:var(--nqp-fs,16px);line-height:var(--nqp-lh,normal)}' +
       'html [data-nqp-old]::before{content:"\\200C" attr(data-nqp-old);display:block;font-size:var(--nqp-fs,16px);' +
-        'line-height:var(--nqp-lh,normal);text-decoration:line-through;opacity:.55}' +
+      'line-height:var(--nqp-lh,normal);text-decoration:line-through;opacity:.55}' +
       'html [data-nqp-old]::after{display:block;color:#15803d;font-weight:700}' +
       'html [data-nqp-hide],html [data-nqp-mask]{display:none!important}' +
       '[data-nqp]{direction:rtl;text-align:right;box-sizing:border-box;font-family:inherit}' +
@@ -141,8 +141,8 @@
       '[data-nqp="pay"]{display:block;width:100%;margin:18px 0 14px}' +
       '.nqp-h{font-size:15px;font-weight:700;margin:0 0 8px;color:#2f2a26}' +
       '.nqp-opt{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 8px;padding:12px 14px;background:#fff;' +
-        'border:1.5px solid #e3d6c9;border-radius:10px;font:inherit;font-size:14.5px;color:#2f2a26;cursor:pointer;' +
-        'text-align:right;-webkit-tap-highlight-color:transparent;min-height:0}' +
+      'border:1.5px solid #e3d6c9;border-radius:10px;font:inherit;font-size:14.5px;color:#2f2a26;cursor:pointer;' +
+      'text-align:right;-webkit-tap-highlight-color:transparent;min-height:0}' +
       '.nqp-opt[aria-checked="true"]{border-color:#8a5a3c;background:#fbf7f2}' +
       '.nqp-dot{flex:0 0 18px;width:18px;height:18px;border:2px solid #b9a595;border-radius:50%;position:relative}' +
       '.nqp-opt[aria-checked="true"] .nqp-dot{border-color:#8a5a3c}' +
@@ -172,7 +172,7 @@
       '.nqp-acc svg{transition:transform .2s ease}' +
       '.nqp-acc[aria-expanded="true"] svg{transform:rotate(180deg)}' +
       '[data-nqp="debug"]{position:fixed;left:0;right:0;bottom:0;z-index:2147483647;max-height:38vh;overflow:hidden;pointer-events:none;background:rgba(0,0,0,.88);color:#9ff;' +
-        'font:10px/1.5 monospace;direction:ltr;text-align:left;padding:6px;white-space:pre-wrap;word-break:break-all}';
+      'font:10px/1.5 monospace;direction:ltr;text-align:left;padding:6px;white-space:pre-wrap;word-break:break-all}';
     (document.head || document.documentElement).appendChild(st);
   }
 
@@ -420,7 +420,7 @@
   /* ---------- تبديل المعروض من غير ما نلمس نص الصفحة ---------- */
   function swap(el, text, kind, old, ta) {
     if (el.getAttribute('data-nqp-swap') === text && el.getAttribute('data-nqp-kind') === kind &&
-        (el.getAttribute('data-nqp-old') || null) === (old || null)) return;
+      (el.getAttribute('data-nqp-old') || null) === (old || null)) return;
     if (!el.hasAttribute('data-nqp-swap')) {
       var cs = window.getComputedStyle(el);
       el.style.setProperty('--nqp-fs', cs.fontSize);
@@ -608,7 +608,7 @@
       '<div class="nqp-hint" data-nqp-hint hidden>افتح «ملخص طلبك» لعرض المبلغ المطلوب.</div>' +
       '<div class="nqp-num"><span class="nqp-numtxt">' + WALLET_NUMBER + '</span>' +
       '<button type="button" class="nqp-copy" data-nqp-copy>نسخ</button></div>' +
-      '<div class="nqp-meta">اسم صاحب المحفظة: <b>' + WALLET_NAME + '</b></div>' +
+      '<div class="nqp-meta">اسم المحفظة: <b>' + WALLET_NAME + '</b></div>' +
       '<button type="button" class="nqp-wa" data-nqp-wa>' + ICON_UP + '<span>ارفع سكرين الدفع على واتساب</span></button>' +
       (withNote ? '<div class="nqp-note">بعد التحويل ارفع السكرين، وبعدها أكمل الطلب.</div>' : '') +
       '</div>';
@@ -639,9 +639,9 @@
       block.innerHTML =
         '<div class="nqp-h">طريقة الدفع</div>' +
         '<button type="button" class="nqp-opt" role="radio" data-nqp-opt="cod"><span class="nqp-dot"></span>' +
-          '<span class="nqp-tx"><span class="nqp-t">الدفع عند الاستلام</span></span></button>' +
+        '<span class="nqp-tx"><span class="nqp-t">الدفع عند الاستلام</span></span></button>' +
         '<button type="button" class="nqp-opt" role="radio" data-nqp-opt="wallet"><span class="nqp-dot"></span>' +
-          '<span class="nqp-tx"><span class="nqp-t">فودافون كاش / إنستا باي</span><span class="nqp-sub" data-nqp-sub></span></span></button>' +
+        '<span class="nqp-tx"><span class="nqp-t">فودافون كاش / إنستا باي</span><span class="nqp-sub" data-nqp-sub></span></span></button>' +
         panelHTML(true);
     }
     if (f.wrap.nextElementSibling !== block) f.wrap.insertAdjacentElement('afterend', block);
