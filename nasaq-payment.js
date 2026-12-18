@@ -16,7 +16,7 @@
   var WALLET_NAME = 'Ibrahim A**** A***';
   var WA_NUMBER = '201043483713';      // رقم الواتساب بالصيغة الدولية
   var FREE_SHIP_MIN = 750;             // الحد الأدنى للشحن المجاني (بعد الخصم وقبل الشحن)
-  var TAG = '[دفع محفظة]';             // بتتكتب في أول العنوان عشان تعرف الطلب
+  var TAG = '[دفع محفظة] (شحن مجاني)';            // بتتكتب في أول العنوان عشان تعرف الطلب
   var CURRENCY = 'ج.م';
   var THANKS_TEXT = 'سيتم تجهيز طلبك وشحنه.';
   var POLICY_SHORT = '🚚 الشحن خلال 3–5 أيام عمل · ↩️ استبدال واسترجاع خلال 14 يومًا';
@@ -625,7 +625,7 @@
     setHidden(box, false); setHidden(hint, true);
     setText(root.querySelector('[data-nqp-amt]'), fmt(nums.amount));
     setText(root.querySelector('[data-nqp-amtn]'),
-      nums.eligible ? 'بعد الخصم، والشحن مجاني' : (nums.ship === 0 ? 'بعد الخصم' : 'شامل الشحن'));
+  nums.eligible ? 'بعد الخصم، والشحن مجاني' : (nums.ship === 0 ? 'بعد الخصم' : ''));
   }
 
   /* ---------- 2) صفحة إتمام الطلب / فورم المنتج ---------- */
