@@ -524,7 +524,7 @@
   function clearFlag() { try { localStorage.removeItem(FLAG_KEY); } catch (e) { /* ignore */ } }
 
   function waUrl(info) {
-    var l = ['مرحبًا، دي سكرين تحويل طلبي ✅'];
+    var l = ['السلام عليكم، دي اسكرين التحويل الخاص بالأوردر.'];
     if (info.name) l.push('الاسم: ' + info.name);
     if (info.phone) l.push('الموبايل: ' + info.phone);
     if (info.amount) l.push('المبلغ: ' + fmt(info.amount) + ' ' + CURRENCY);
