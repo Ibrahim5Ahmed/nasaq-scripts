@@ -19,10 +19,13 @@
   var FRAME_TXT = '🖼️ برواز مجاني';
 
   var SINGLES = ['A Good Day', 'Be Your Best', 'Focus on Goals', 'Believe in Yourself',
-    'Power of Discipline', 'Stay Focused', 'Focus on What Matters', 'Good Things', 'Your Future', 'One more step'];
+    'Power of Discipline', 'Stay Focused', 'Focus on What Matters', 'Good Things', 'Your Future', 'One more step', 'Abstract Archway',
+    'Geometric Stone', 'Soft Arch', 'Earthy Arched', 'Botanical Sun', 'Minimalist Botanical', 'Minimalist Circle Print', 'Monochrome',
+    'Monstera', 'Mono Arch', 'Half Circle', 'Organic Flow', 'Focus Path', 'Better Daily', 'Zen Pagoda'];
   var SETS = ['Teal Harmony', 'Zen Japan', 'Arches', 'Shapes & Lines', 'Golden Leaves',
     'Botanical Balance', 'Mindset & Discipline', 'Rise & Grind', 'Play Pause Stop',
-    'Home & Family', 'Terra Harmony', 'Daily Growth', 'Blue Arts', 'Calm forms'];
+    'Home & Family', 'Terra Harmony', 'Daily Growth', 'Blue Arts', 'Calm forms', 'Soft Geometry', 'Daily Reminders', 'Modern Arches', 'Earth Tones',
+    'Balanced Shapes', 'Botanical Arches', 'Botanical Harmony', 'Arch Collection', 'Sage Botanicals'];
   var PRICES = {
     single: { '30*40': 375, '20*30': 325 },
     set: { '30*40': 750, '20*30': 650 }
